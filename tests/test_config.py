@@ -22,6 +22,16 @@ def test_missing_file_falls_back_to_defaults(tmp_path):
     assert cfg["max_items"] == DEFAULTS["max_items"]
     assert cfg["feeds"] == []
     assert cfg["extract"]["timeout"] == 15
+    assert cfg["llm"]["min_score"] == 3.0
+    assert cfg["llm"]["min_quality_score"] == 3.0
+
+
+def test_invalid_min_score_falls_back_to_default(tmp_path):
+    cfg = load_config(
+        _write(tmp_path, "llm:\n  min_score: 'high'\n  min_quality_score: 'low'\n")
+    )
+    assert cfg["llm"]["min_score"] == 3.0
+    assert cfg["llm"]["min_quality_score"] == 3.0
 
 
 def test_partial_config_keeps_defaults(tmp_path):

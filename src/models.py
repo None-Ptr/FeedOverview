@@ -35,6 +35,8 @@ class Article:
     reason: Optional[str] = None
     # LLM-estimated reading difficulty, 0 (easiest) to 100 (hardest)
     difficulty: Optional[int] = None
+    # LLM-assessed article quality, 0 (junk) to 10 (excellent)
+    quality_score: Optional[float] = None
 
     # Refinement results (None when refinement was skipped or failed)
     refined_content: Optional[str] = None

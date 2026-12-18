@@ -45,10 +45,16 @@ FeedOverview does the boring part of reading for you:
 - **One feed per topic.** Every source is classified once in `config.yaml`; the pipeline never
   guesses. Subscribe only to the topics you want, or to the combined feed.
 - **Real article bodies.** Pages are fetched and parsed with trafilatura, so entries carry text, not
-  a one-line teaser. If a body cannot be extracted, the entry is dropped rather than published as a
-  summary stub.
-- **Ranked against *your* interest profile**, not an editor's. One LLM call per category per batch,
-  with reasons.
+  a one-line teaser. If a body cannot be extracted — or the page is only a cookie wall or embed
+  prompt — the entry is dropped rather than published as a summary stub.
+- **Ranked against *your* interest profile**, not an editor's. One LLM call per category per batch
+  returns relevance, reading difficulty, an independent 0–10 quality score, and reasons. Clickbait,
+  listicles, quizzes and puzzles score 0–2 on both and are dropped by the `min_score` and
+  `min_quality_score` floors.
+- **Structured descriptions.** Each item description marks its blocks with `data-role`
+  (`ai-note`, `reason`, `body`, `meta`, `link`), and the meta line carries `data-difficulty`,
+  `data-score` and `data-quality` when available, so readers never have to guess which paragraph
+  is the explanation and which is the article.
 - **Trimmed, never rewritten.** A second pass numbers the sentences and asks the model which ones
   to delete — subscription prompts, credits, duplicated asides — then republishes the survivors
   verbatim. Titles stay untouched by default.
@@ -81,7 +87,7 @@ flowchart LR
     B --> C["De-duplicate<br/>in-batch + cache/seen.json · 30 days"]
     C --> D["Group by category<br/>declaration order"]
     D --> E["Extract body<br/>trafilatura · no body ⇒ drop"]
-    E --> F["Rank per category<br/>LLM · batched JSON · 0–10 scores<br/>+ 0–100 difficulty"]
+    E --> F["Rank per category<br/>LLM · batched JSON · 0–10 scores<br/>+ 0–100 difficulty + quality score"]
     F --> G["Refine<br/>number sentences · LLM deletes indices"]
     G --> H["docs/feeds/*.xml<br/>+ docs/feed.xml<br/>+ docs/index.html"]
     H --> I["GitHub Pages<br/>main → /docs"]
@@ -93,8 +99,8 @@ Four guarantees are built into that chain:
 | Stage | If it fails | Result |
 | --- | --- | --- |
 | Feed fetch | Source skipped, others continue | Partial run, still publishes |
-| Body extraction | Article dropped (no summary stub), link stays unseen | Retried next run |
-| Ranking | Time + source-weight ordering for that category | Feed still ordered sensibly |
+| Body extraction | Article dropped (no summary stub or consent shell), link stays unseen | Retried next run |
+| Ranking | Time + source-weight ordering for that category; scored items below `min_score` are dropped | Only worthwhile items published |
 | Refinement | That item keeps its truncated original body | Feed still complete |
 
 A category with no new or extractable articles still gets a valid, empty feed file, so no category
@@ -108,7 +114,7 @@ Steps in code:
 | 2 | `dedupe_articles()` | Normalized link (tracking params, fragments, trailing slashes removed) |
 | 3 | `group_articles()` + `select_for_llm()` | Partition by category, then keep up to `max_candidates_per_category` with `max_candidates_per_source` per feed |
 | 4 | `enrich_all()` | trafilatura extraction, body capped at `extract.max_content_chars` |
-| 5 | `rank_articles(category=...)` | Batched prompts with the category label → `{"order":[{"index","score","reason","difficulty"}]}` |
+| 5 | `rank_articles(category=...)` | Batched prompts with the category label → `{"order":[{"index","score","reason","difficulty","quality"}]}`; low-score and low-quality items are dropped |
 | 6 | `refine_articles()` | Sentences numbered `1..N` → `{"drop":[indices]}` → kept sentences joined verbatim, one call per item |
 | 7 | `write_feed()` + `write_index()` | feedgen per category → temp file → `os.replace`, then the index page |
 
@@ -190,6 +196,9 @@ docs/
   index.html                 generated landing page
 cache/
   seen.json                  generated seen-link cache (committed by the workflow)
+  articles/
+    index.json               index of cached days: date, file, count, categories
+    YYYY-MM-DD.json          published articles cached per UTC day
 tools/
   check_feeds.py             feed reachability report for GitHub Actions
 tests/                       pytest suite, fully offline
@@ -214,7 +223,7 @@ pip install -r requirements.txt
 pip install pytest            # only needed for the tests
 
 python -m src.main            # writes docs/feeds/*.xml, docs/feed.xml, docs/index.html
-python -m pytest              # 166 offline tests
+python -m pytest              # 187 offline tests
 ```
 
 No key? Still works — ranking degrades to "newest first + source weight" and refinement is skipped,
@@ -246,6 +255,7 @@ working example.
 | `feed_language` | `en` | Channel language code |
 | `output_path` | `docs/feed.xml` | Combined feed; category feeds go to `<parent>/feeds/<key>.xml` |
 | `seen_path` | `cache/seen.json` | Persistent seen-link cache |
+| `article_cache_path` | `cache/articles` | Day-partitioned article cache root (`YYYY-MM-DD.json` + `index.json`) |
 | `seen_retention_days` | `30` | Age after which seen links are pruned |
 | `max_items` | `200` | Cap on the combined feed |
 | `max_items_per_category` | `6` | Items published in each category feed per run |
@@ -314,6 +324,8 @@ python tools/check_feeds.py --strict   # exit 1 if any feed fails
 | `temperature` | `0.2` | Sampling temperature |
 | `max_summary_chars` | `1200` | Body preview length inside the ranking prompt |
 | `ranking_criteria` | built-in | Free-form ranking rubric |
+| `min_score` | `3.0` | Scored items below this are not published; `0` disables the floor |
+| `min_quality_score` | `3.0` | LLM quality score below this is treated as junk and dropped; `0` disables the floor |
 | `rank_batch_size` | `40` | Articles per ranking request |
 | `timeout` | `90` | Seconds per LLM request (`config.yaml` uses 120) |
 | `extra_body` | `{}` | Extra request fields forwarded as-is, e.g. `{"thinking":{"type":"disabled"}}` |
@@ -471,6 +483,7 @@ Levers, cheapest first:
 | The model deletes more than `max_drop_ratio` of the sentences | Treated as summarising: the item keeps its original body |
 | Provider throttles the account (`429` / `1302`) | Backoff, one retry, then per-item fallback |
 | `cache/seen.json` corrupt or missing | Warning, cache starts empty, links re-evaluated |
+| Article cache write fails or a day file is corrupt | Warning, feed still publishes; corrupt day skipped in index |
 | No new articles | Valid feed with zero items is written, URL always resolves |
 | Fatal crash anywhere else | Traceback logged, exit code 1, previous `docs/feed.xml` untouched |
 
@@ -483,13 +496,14 @@ crashing the run.
 ## Tests
 
 ```bash
-python -m pytest          # 166 tests, no network, no API key
+python -m pytest          # 187 tests, no network, no API key
 ```
 
 | Area | File |
 | --- | --- |
 | URL normalization, truncation, HTML stripping | `tests/test_textutil.py` |
 | In-batch dedupe, seen-cache roundtrip, 30-day pruning, corrupt cache | `tests/test_dedup.py` |
+| Daily article cache, same-day merge, index, corrupt day file | `tests/test_articlecache.py` |
 | Category parsing, slugs, paths, grouping and fallbacks | `tests/test_categories.py` |
 | Fallback ordering, batching, pre-filter, category prompt | `tests/test_rank.py` |
 | Extraction → drop, download failure, exception, truncation | `tests/test_content.py` |

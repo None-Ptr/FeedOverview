@@ -38,6 +38,7 @@ DEFAULTS: dict[str, Any] = {
     "feed_language": "en",
     "output_path": "docs/feed.xml",
     "seen_path": "cache/seen.json",
+    "article_cache_path": "cache/articles",
     "seen_retention_days": 30,
     # Combined feed cap; per-category caps live below.
     "max_items": 200,
@@ -68,6 +69,10 @@ DEFAULTS: dict[str, Any] = {
         "temperature": 0.2,
         "max_summary_chars": 1200,
         "ranking_criteria": DEFAULT_CRITERIA,
+        # Scored items below this are not published; 0 disables the floor.
+        "min_score": 3.0,
+        # LLM-assessed quality below this is treated as junk and dropped.
+        "min_quality_score": 3.0,
         "rank_batch_size": 40,
         "timeout": 90,
         "refine": {
@@ -154,6 +159,17 @@ def _validate(cfg: dict) -> None:
     cfg["max_candidates_per_category"] = max(1, int(cfg.get("max_candidates_per_category", 18)))
     cfg["max_candidates_per_source"] = max(1, int(cfg.get("max_candidates_per_source", 2)))
     cfg["seen_retention_days"] = max(1, int(cfg.get("seen_retention_days", 30)))
+    llm = cfg.setdefault("llm", {})
+    try:
+        llm["min_score"] = max(0.0, min(10.0, float(llm.get("min_score", 3.0))))
+    except (TypeError, ValueError):
+        llm["min_score"] = 3.0
+    try:
+        llm["min_quality_score"] = max(
+            0.0, min(10.0, float(llm.get("min_quality_score", 3.0)))
+        )
+    except (TypeError, ValueError):
+        llm["min_quality_score"] = 3.0
     if not cfg.get("output_path"):
         raise ValueError("output_path must not be empty")
 

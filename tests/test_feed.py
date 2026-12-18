@@ -42,6 +42,40 @@ class TestFeedOutput:
         assert "https://example.com/post" in description
         assert "Relevant to the interest profile" in description
 
+
+    def test_description_marks_roles_and_scores(self, cfg, tmp_path):
+        article = make_article(
+            title="Marked",
+            link="https://example.com/marked",
+            content="Body paragraph.",
+        )
+        article.reason = "clear reporting"
+        article.difficulty = 62
+        article.score = 8.5
+        article.quality_score = 7.0
+
+        out = write_feed([article], cfg, path=str(tmp_path / "feed.xml"))
+        description = _parse(out).find("./channel/item/description").text
+
+        assert '<p data-role="ai-note">' in description
+        assert '<p data-role="reason"><strong>Why it is here:</strong> clear reporting</p>' in description
+        assert '<p data-role="body">Body paragraph.</p>' in description
+        assert (
+            '<p data-role="meta" data-difficulty="62" data-score="8.5" data-quality="7.0">'
+            in description
+        )
+        assert '<p data-role="link">' in description
+
+    def test_description_omits_reason_and_score_attrs_when_absent(self, cfg, tmp_path):
+        article = make_article(link="https://example.com/noreason", content="Body paragraph.")
+        out = write_feed([article], cfg, path=str(tmp_path / "feed.xml"))
+        description = _parse(out).find("./channel/item/description").text
+
+        assert 'data-role="reason"' not in description
+        assert '<p data-role="meta">' in description
+        assert "data-difficulty" not in description
+        assert "data-score" not in description
+
     def test_keeps_original_title_when_refinement_skipped(self, cfg, tmp_path):
         article = make_article(title="Original headline", content="Body text.", link="https://example.com/x")
         out = write_feed([article], cfg, path=str(tmp_path / "feed.xml"))

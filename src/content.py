@@ -16,6 +16,29 @@ logger = logging.getLogger(__name__)
 
 HTML_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
 
+# A short page that is mostly a cookie wall or third-party embed prompt has no
+# article body; trafilatura still extracts the notice, so it must be rejected.
+_SHELL_MAX_CHARS = 1200
+_SHELL_MARKERS = (
+    "this page contains content provided by",
+    "we ask for your permission before anything is loaded",
+    "accept and continue",
+    "manage your cookie",
+    "we and our partners use cookies",
+    "please accept cookies",
+    "enable javascript",
+    "want to see this content",
+)
+
+
+def is_consent_shell(text: str) -> bool:
+    """True when the extracted text is just a consent wall or embed gate."""
+    lowered = (text or "").strip().lower()
+    if not lowered or len(lowered) >= _SHELL_MAX_CHARS:
+        return False
+    matches = sum(1 for marker in _SHELL_MARKERS if marker in lowered)
+    return matches >= 2
+
 
 def fetch_html(url: str, extract_cfg: dict) -> Optional[str]:
     """Download the page HTML as text."""
@@ -78,14 +101,17 @@ def enrich_article(article: Article, extract_cfg: dict) -> Article:
         logger.warning("Body fetch crashed for %s: %s", article.link, exc)
         text = None
 
-    if text and len(text.strip()) >= min_chars:
+    if text and len(text.strip()) >= min_chars and not is_consent_shell(text):
         article.content = truncate(text.strip(), max_chars)
         article.extraction_failed = False
         return article
 
     article.content = ""
     article.extraction_failed = True
-    logger.warning("No extractable body for %s, dropping the article", article.link)
+    if text and is_consent_shell(text):
+        logger.warning("Body of %s is a consent/embed shell, dropping the article", article.link)
+    else:
+        logger.warning("No extractable body for %s, dropping the article", article.link)
     return article
 
 

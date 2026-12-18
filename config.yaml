@@ -15,6 +15,8 @@ output_path: "docs/feed.xml"
 # Keep these in version control so incremental de-duplication survives runs.
 seen_path: "cache/seen.json"
 seen_retention_days: 30
+# Published articles are archived as <date>.json files with an index.json.
+article_cache_path: "cache/articles"
 
 # Combined feed cap. Per-category limits are below and are what actually
 # controls how many articles each category publishes per run.
@@ -665,6 +667,8 @@ llm:
   model: "glm-4-flash"
   temperature: 0.2
   max_summary_chars: 1800   # body preview length inside the ranking prompt
+  min_score: 3.0            # scored items below this are dropped (junk scores 0-2)
+  min_quality_score: 3.0    # LLM quality score below this is dropped (junk scores 0-2)
   rank_batch_size: 40       # articles per ranking request
   timeout: 120              # seconds per LLM request
 
@@ -678,8 +682,8 @@ llm:
 
   ranking_criteria: |
     1. Writing quality: clear, well-structured English worth reading as a model of good prose.
-    2. Substance: original reporting, evidence and concrete detail beat listicles, SEO round-ups
-       and press releases.
+    2. Substance: original reporting, evidence and concrete detail beat listicles, clickbait,
+       quizzes, crosswords, SEO round-ups and press releases.
     3. Learning value: explains an idea or a development clearly, with useful vocabulary and
        context for an English learner.
     4. Freshness: newer articles win when everything else is equal.

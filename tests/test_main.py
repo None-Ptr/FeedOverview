@@ -7,7 +7,7 @@ from pathlib import Path
 import src.main as main_module
 from src.categories import Category
 
-from tests.helpers import make_article
+from tests.helpers import FakeLLM, make_article
 
 BODY = "A long enough extracted article body for the pipeline tests."
 
@@ -22,6 +22,7 @@ def _fake_enrich(articles, extract_cfg):
 def _prepare(cfg, tmp_path, monkeypatch):
     cfg["output_path"] = str(tmp_path / "docs" / "feed.xml")
     cfg["seen_path"] = str(tmp_path / "cache" / "seen.json")
+    cfg["article_cache_path"] = str(tmp_path / "cache" / "articles")
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     monkeypatch.delenv("LLM_BASE_URL", raising=False)
     monkeypatch.delenv("LLM_MODEL", raising=False)
@@ -46,6 +47,13 @@ def test_run_without_llm_writes_valid_feed(cfg, tmp_path, monkeypatch):
     seen = json.loads(open(cfg["seen_path"], encoding="utf-8").read())
     assert "https://example.com/first" in seen["seen"]
 
+    cache_root = Path(cfg["article_cache_path"])
+    day_files = sorted(path.name for path in cache_root.glob("*.json"))
+    assert len(day_files) == 2 and "index.json" in day_files
+    index = json.loads((cache_root / "index.json").read_text(encoding="utf-8"))
+    assert index["total_articles"] == 2
+    assert index["days"][0]["count"] == 2
+
 
 def test_second_run_does_not_repeat_links(cfg, tmp_path, monkeypatch):
     _prepare(cfg, tmp_path, monkeypatch)
@@ -57,6 +65,33 @@ def test_second_run_does_not_repeat_links(cfg, tmp_path, monkeypatch):
 
     assert main_module.run(cfg) == 0
     assert ET.parse(cfg["output_path"]).getroot().findall("./channel/item") == []
+
+
+def test_low_quality_articles_are_dropped(cfg, tmp_path, monkeypatch):
+    _prepare(cfg, tmp_path, monkeypatch)
+    cfg["llm"]["refine"]["enabled"] = False
+    articles = [
+        make_article(title="Junk", link="https://example.com/junk", content=BODY, category="News"),
+        make_article(title="Good", link="https://example.com/good", content=BODY, category="News"),
+    ]
+    monkeypatch.setattr(main_module, "fetch_all", lambda c: articles)
+
+    def responder(messages):
+        return {
+            "order": [
+                {"index": 0, "score": 9.0, "reason": "clickbait", "difficulty": 20, "quality": 1.5},
+                {"index": 1, "score": 8.0, "reason": "good", "difficulty": 50, "quality": 8.5},
+            ]
+        }
+
+    fake = FakeLLM(responder)
+    fake.model = "fake-model"
+    monkeypatch.setattr(main_module, "LLMClient", lambda llm_cfg: fake)
+
+    assert main_module.run(cfg) == 0
+
+    root = ET.parse(cfg["output_path"]).getroot()
+    assert [item.findtext("title") for item in root.findall("./channel/item")] == ["Good"]
 
 
 def test_article_without_body_is_dropped_not_summarised(cfg, tmp_path, monkeypatch):

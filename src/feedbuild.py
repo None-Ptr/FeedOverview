@@ -39,26 +39,39 @@ def build_note(article: Article) -> str:
 
 
 def build_description(article: Article) -> str:
-    """HTML description: AI label, recommendation reason, body, source metadata, original link."""
-    parts: list[str] = [f"<p><strong>【{AI_LABEL}】</strong> {_esc(build_note(article))}</p>"]
+    """HTML description with explicit data-role markers: note, reason, body, meta, link."""
+    parts: list[str] = [
+        f'<p data-role="ai-note"><strong>【{AI_LABEL}】</strong> {_esc(build_note(article))}</p>'
+    ]
 
     if article.reason:
-        parts.append(f"<p><strong>Why it is here:</strong> {_esc(article.reason)}</p>")
+        parts.append(
+            f'<p data-role="reason"><strong>Why it is here:</strong> {_esc(article.reason)}</p>'
+        )
 
     for block in _PARAGRAPH_SPLIT_RE.split(article.effective_content or ""):
         block = block.strip()
         if block:
-            parts.append(f"<p>{_esc(block)}</p>")
+            parts.append(f'<p data-role="body">{_esc(block)}</p>')
 
     published = article.published.strftime("%Y-%m-%d %H:%M UTC") if article.published else "unknown"
     meta = f"<strong>Source:</strong> {_esc(article.source_name)} | <strong>Published:</strong> {published}"
+    meta_attrs = ' data-role="meta"'
     if article.difficulty is not None:
-        meta += f" | <strong>Difficulty:</strong> {int(article.difficulty)}/100"
-    parts.append(f"<p>{meta}</p>")
+        difficulty = int(article.difficulty)
+        meta += f" | <strong>Difficulty:</strong> {difficulty}/100"
+        meta_attrs += f' data-difficulty="{difficulty}"'
+    if article.score is not None:
+        meta_attrs += f' data-score="{article.score:.1f}"'
+    if article.quality_score is not None:
+        meta_attrs += f' data-quality="{article.quality_score:.1f}"'
+    parts.append(f"<p{meta_attrs}>{meta}</p>")
 
     link_text = _esc(article.link)
     link_href = html.escape(sanitize_xml(article.link), quote=True)
-    parts.append(f'<p><strong>Original link:</strong> <a href="{link_href}">{link_text}</a></p>')
+    parts.append(
+        f'<p data-role="link"><strong>Original link:</strong> <a href="{link_href}">{link_text}</a></p>'
+    )
     return "".join(parts)
 
 

@@ -96,11 +96,11 @@ class TestUrlAndTextEdges:
 class TestRankParsingEdges:
     def test_out_of_range_index_ignored(self):
         data = {"order": [{"index": 99, "score": 9, "reason": "x"}, {"index": 0, "score": 5, "reason": "ok"}]}
-        assert parse_ranking_response(data, batch_size=2) == {0: (5.0, "ok", None)}
+        assert parse_ranking_response(data, batch_size=2) == {0: (5.0, "ok", None, None)}
 
     def test_non_numeric_entries_skipped(self):
         data = {"order": [{"index": "abc", "score": 9}, {"index": 0, "score": "high"}, {"index": 1, "score": 7}]}
-        assert parse_ranking_response(data, batch_size=2) == {1: (7.0, "", None)}
+        assert parse_ranking_response(data, batch_size=2) == {1: (7.0, "", None, None)}
 
     def test_score_is_clamped(self):
         data = {"order": [{"index": 0, "score": 42, "reason": "a"}, {"index": 1, "score": -5, "reason": "b"}]}
@@ -109,7 +109,7 @@ class TestRankParsingEdges:
 
     def test_duplicate_index_last_wins(self):
         data = {"order": [{"index": 0, "score": 1}, {"index": 0, "score": 8}]}
-        assert parse_ranking_response(data, batch_size=1) == {0: (8.0, "", None)}
+        assert parse_ranking_response(data, batch_size=1) == {0: (8.0, "", None, None)}
 
     def test_difficulty_is_parsed_and_clamped(self):
         data = {
@@ -126,6 +126,21 @@ class TestRankParsingEdges:
         assert parsed[2][2] == 0
         assert parsed[3][2] == 63
 
+    def test_quality_is_parsed_and_clamped(self):
+        data = {
+            "order": [
+                {"index": 0, "score": 9, "quality": 8.4},
+                {"index": 1, "score": 5, "quality": 25},
+                {"index": 2, "score": 5, "quality": -1},
+                {"index": 3, "score": 5, "quality": "bad"},
+            ]
+        }
+        parsed = parse_ranking_response(data, batch_size=4)
+        assert parsed[0][3] == 8.4
+        assert parsed[1][3] == 10.0
+        assert parsed[2][3] == 0.0
+        assert parsed[3][3] is None
+
     def test_missing_or_invalid_difficulty_is_none(self):
         data = {
             "order": [
@@ -139,11 +154,11 @@ class TestRankParsingEdges:
 
     def test_offset_maps_to_global_indices(self):
         data = {"order": [{"index": 0, "score": 6, "reason": "r"}]}
-        assert parse_ranking_response(data, batch_size=2, offset=4) == {4: (6.0, "r", None)}
+        assert parse_ranking_response(data, batch_size=2, offset=4) == {4: (6.0, "r", None, None)}
 
     def test_global_indices_are_accepted(self):
         data = {"order": [{"index": 5, "score": 6, "reason": "r"}]}
-        assert parse_ranking_response(data, batch_size=2, offset=4) == {5: (6.0, "r", None)}
+        assert parse_ranking_response(data, batch_size=2, offset=4) == {5: (6.0, "r", None, None)}
 
     def test_missing_order_key(self):
         assert parse_ranking_response({"items": []}, batch_size=2) is None

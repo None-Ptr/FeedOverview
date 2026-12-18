@@ -2,7 +2,14 @@
 
 from datetime import datetime, timezone
 
-from src.rank import fallback_order, rank_articles, select_for_llm
+from src.rank import (
+    RANK_JSON_SPEC,
+    fallback_order,
+    filter_by_quality,
+    filter_by_score,
+    rank_articles,
+    select_for_llm,
+)
 
 from tests.helpers import FakeLLM, make_article
 
@@ -80,6 +87,71 @@ class TestLLMRanking:
 
         # cfg.llm.rank_batch_size == 2 -> batches of 2 and 1
         assert seen_batches == [2, 1]
+
+
+class TestMinScoreFilter:
+    def test_drops_junk_scores_and_keeps_unscored(self, cfg):
+        junk = _article("crossword", "https://example.com/junk", 9)
+        junk.score = 2.0
+        weak = _article("weak", "https://example.com/weak", 8)
+        weak.score = 4.0
+        good = _article("good", "https://example.com/good", 1)
+        good.score = 8.5
+        unscored = _article("fallback", "https://example.com/unscored", 2)
+
+        kept = filter_by_score([good, weak, junk, unscored], 3.0)
+
+        assert [item.title for item in kept] == ["good", "weak", "fallback"]
+        assert kept[0] is good
+
+    def test_zero_disables_the_floor(self):
+        article = _article("junk", "https://example.com/junk", 1)
+        article.score = 0.0
+        assert filter_by_score([article], 0.0) == [article]
+
+    def test_ranking_prompt_marks_clickbait_and_puzzles_as_junk(self):
+        assert "clickbait" in RANK_JSON_SPEC
+        assert "crosswords" in RANK_JSON_SPEC
+        assert "never higher" in RANK_JSON_SPEC
+
+    def test_quality_prompt_requests_independent_score(self):
+        assert '"quality":8' in RANK_JSON_SPEC
+        assert "independent 0-10 score" in RANK_JSON_SPEC
+        assert "Junk must get quality 0-2" in RANK_JSON_SPEC
+
+
+class TestQualityScoring:
+    def test_rank_articles_sets_quality_score(self, cfg):
+        low = _article("junk", "https://example.com/junk", 5)
+        high = _article("good", "https://example.com/good", 1)
+
+        def responder(messages):
+            return {
+                "order": [
+                    {"index": 1, "score": 8.5, "reason": "solid", "difficulty": 50, "quality": 8.0},
+                    {"index": 0, "score": 5.0, "reason": "clickbait", "difficulty": 20, "quality": 1.5},
+                ]
+            }
+
+        ranked = rank_articles([low, high], cfg, FakeLLM(responder))
+        scores = {article.title: article.quality_score for article in ranked}
+        assert scores == {"good": 8.0, "junk": 1.5}
+
+    def test_filter_by_quality_drops_low_and_keeps_unscored(self):
+        junk = _article("junk", "https://example.com/junk", 5)
+        junk.quality_score = 2.0
+        good = _article("good", "https://example.com/good", 1)
+        good.quality_score = 7.5
+        unscored = _article("unscored", "https://example.com/unscored", 2)
+
+        kept = filter_by_quality([junk, good, unscored], 3.0)
+
+        assert [item.title for item in kept] == ["good", "unscored"]
+
+    def test_zero_quality_floor_is_disabled(self):
+        article = _article("junk", "https://example.com/junk", 1)
+        article.quality_score = 0.0
+        assert filter_by_quality([article], 0.0) == [article]
 
 
 class TestPrefilter:

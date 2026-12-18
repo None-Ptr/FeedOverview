@@ -20,14 +20,26 @@ RANK_SYSTEM_PROMPT = (
 
 RANK_JSON_SPEC = (
     'Return exactly this JSON shape: '
-    '{"order":[{"index":0,"score":9.2,"reason":"one short sentence","difficulty":62}, ...]}. '
+    '{"order":[{"index":0,"score":9.2,"reason":"one short sentence","difficulty":62,'
+    '"quality":8}, ...]}. '
     "Include every article id exactly once, sorted from most to least important. "
     "score is a number between 0 and 10 (one decimal is enough).\n"
     "Use the whole scale and make the score agree with the reason:\n"
     "  9-10 essential for this reader; 7-8 strong, worth their time; 5-6 average; "
-    "3-4 weak or off-topic; 0-2 promotional, duplicated or irrelevant.\n"
-    "A promotional post, deal round-up or pure listicle can never score above 4, no matter how "
-    "fresh it is.\n"
+    "3-4 weak or off-topic; 0-2 junk, promotional, duplicated or irrelevant.\n"
+    "Give 0-2, never higher, to anything that is not a real article worth reading, no matter how "
+    "fresh or on-topic it seems: clickbait, listicles, quizzes, crosswords and other interactive "
+    "puzzles, deal round-ups, sponsored or promotional posts, and pages whose text is only a "
+    "cookie consent notice or an embed prompt.\n"
+    "quality is an independent 0-10 score of the article's own quality; it must not influence the "
+    "score or the order:\n"
+    "  9-10 excellent original reporting, evidence and clear prose worth studying; "
+    "7-8 good, substantive article; 5-6 ordinary but readable; "
+    "3-4 thin or formulaic, such as SEO round-ups and rewritten press releases; "
+    "0-2 junk: clickbait, listicles, quizzes, crosswords and other interactive puzzles, deal "
+    "round-ups, sponsored or promotional posts, spam, and pages whose text is only a cookie "
+    "consent notice or an embed prompt.\n"
+    "Junk must get quality 0-2 and score 0-2.\n"
     "difficulty is an integer 0-100 estimating how hard the article is to read for the reader "
     "described above; it must not influence the score or the order:\n"
     "  0-20 very easy, plain news and everyday vocabulary; "
@@ -47,10 +59,43 @@ def _parse_difficulty(value: object) -> Optional[int]:
     return max(0, min(100, difficulty))
 
 
+def _parse_quality(value: object) -> Optional[float]:
+    """Clamp the model's quality score to 0-10; ignore anything unusable."""
+    try:
+        quality = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if quality != quality:  # NaN
+        return None
+    return max(0.0, min(10.0, quality))
+
+
 
 def fallback_order(articles: list[Article]) -> list[Article]:
     """Newest first, then higher source weight."""
     return sorted(articles, key=lambda item: item.sort_key(), reverse=True)
+
+
+def filter_by_score(articles: list[Article], min_score: float) -> list[Article]:
+    """Drop scored items below ``min_score``; unscored items (no LLM) always pass."""
+    if min_score <= 0:
+        return list(articles)
+    return [
+        article
+        for article in articles
+        if article.score is None or article.score >= min_score
+    ]
+
+
+def filter_by_quality(articles: list[Article], min_quality: float) -> list[Article]:
+    """Drop LLM-scored low-quality items; unscored items (no LLM) always pass."""
+    if min_quality <= 0:
+        return list(articles)
+    return [
+        article
+        for article in articles
+        if article.quality_score is None or article.quality_score >= min_quality
+    ]
 
 
 def select_for_llm(articles: list[Article], limit: int, max_per_source: int = 0) -> list[Article]:
@@ -122,7 +167,7 @@ def build_ranking_messages(batch: list[Article], cfg: dict, category=None) -> li
 
 def parse_ranking_response(
     data: Optional[dict], batch_size: int, offset: int = 0
-) -> Optional[dict[int, tuple[float, str, Optional[int]]]]:
+) -> Optional[dict[int, tuple[float, str, Optional[int], Optional[float]]]]:
     """Map the model response onto global article indices."""
     if not isinstance(data, dict):
         return None
@@ -130,7 +175,7 @@ def parse_ranking_response(
     if not isinstance(order, list) or not order:
         return None
 
-    scores: dict[int, tuple[float, str, Optional[int]]] = {}
+    scores: dict[int, tuple[float, str, Optional[int], Optional[float]]] = {}
     for item in order:
         if not isinstance(item, dict):
             continue
@@ -153,7 +198,12 @@ def parse_ranking_response(
 
         score = max(0.0, min(10.0, score))
         reason = str(item.get("reason") or "").strip()[:MAX_REASON_CHARS]
-        scores[index] = (score, reason, _parse_difficulty(item.get("difficulty")))
+        scores[index] = (
+            score,
+            reason,
+            _parse_difficulty(item.get("difficulty")),
+            _parse_quality(item.get("quality")),
+        )
 
     return scores or None
 
@@ -170,7 +220,7 @@ def rank_articles(articles: list[Article], cfg: dict, llm=None, category=None) -
         return fallback_order(items)
 
     batch_size = max(1, int(cfg.get("llm", {}).get("rank_batch_size", 40)))
-    scores: dict[int, tuple[float, str, Optional[int]]] = {}
+    scores: dict[int, tuple[float, str, Optional[int], Optional[float]]] = {}
     failed_batches = 0
 
     for offset in range(0, len(items), batch_size):
@@ -199,19 +249,20 @@ def rank_articles(articles: list[Article], cfg: dict, llm=None, category=None) -
 
     for index, article in enumerate(items):
         if index in scores:
-            article.score, article.reason, article.difficulty = scores[index]
+            article.score, article.reason, article.difficulty, article.quality_score = scores[index]
 
     if failed_batches:
         logger.warning("%d ranking batch(es) failed; unscored items are ordered by time", failed_batches)
 
     if logger.isEnabledFor(logging.DEBUG):
         for index in sorted(scores):
-            score, why, difficulty = scores[index]
+            score, why, difficulty, quality = scores[index]
             logger.debug(
-                "rank %2d  %4.1f  diff=%s  %s | %s",
+                "rank %2d  %4.1f  diff=%s  qual=%s  %s | %s",
                 index,
                 score,
                 "-" if difficulty is None else difficulty,
+                "-" if quality is None else f"{quality:.1f}",
                 items[index].title[:60],
                 why[:60],
             )

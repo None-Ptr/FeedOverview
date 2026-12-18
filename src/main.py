@@ -9,6 +9,7 @@ import sys
 import time
 from collections import Counter
 
+from .articlecache import DailyArticleCache
 from .categories import (
     UNCATEGORIZED_KEY,
     UNCATEGORIZED_LABEL,
@@ -22,7 +23,7 @@ from .dedup import SeenStore, dedupe_articles
 from .feedbuild import write_feed
 from .feedfetch import fetch_all
 from .llm import LLMClient
-from .rank import rank_articles, select_for_llm
+from .rank import filter_by_quality, filter_by_score, rank_articles, select_for_llm
 from .refine import refine_articles
 from .site import write_index
 
@@ -146,7 +147,38 @@ def run(cfg: dict) -> int:
             continue
 
         ranked = rank_articles(extracted, cfg, llm, category=category)
-        selected = ranked[:item_limit]
+        llm_cfg = cfg.get("llm") or {}
+        min_score = float(llm_cfg.get("min_score", 3.0) or 0.0)
+        eligible = filter_by_score(ranked, min_score)
+        if len(eligible) < len(ranked):
+            logger.info(
+                "Category %s: dropped %d articles below score %.1f",
+                category.key,
+                len(ranked) - len(eligible),
+                min_score,
+            )
+        min_quality = float(llm_cfg.get("min_quality_score", 3.0) or 0.0)
+        quality_eligible = filter_by_quality(eligible, min_quality)
+        if len(quality_eligible) < len(eligible):
+            logger.info(
+                "Category %s: dropped %d low-quality articles below quality %.1f",
+                category.key,
+                len(eligible) - len(quality_eligible),
+                min_quality,
+            )
+            if logger.isEnabledFor(logging.DEBUG):
+                for article in eligible:
+                    if (
+                        article.quality_score is not None
+                        and article.quality_score < min_quality
+                    ):
+                        logger.debug(
+                            "Low-quality drop: q=%.1f %s | %s",
+                            article.quality_score,
+                            article.title[:60],
+                            article.reason or "",
+                        )
+        selected = quality_eligible[:item_limit]
         refine_articles(selected, cfg, llm)
         selections[category.key] = selected
 
@@ -158,6 +190,17 @@ def run(cfg: dict) -> int:
         logger.info("Category %s: %d of %d selected", category.key, len(selected), len(ranked))
 
     published = _publish(cfg, categories, selections)
+    cache_root = cfg.get("article_cache_path")
+    selected_articles = [
+        article
+        for category in categories
+        for article in selections.get(category.key) or []
+    ]
+    if selected_articles and cache_root:
+        try:
+            DailyArticleCache(cache_root).save_articles(selected_articles)
+        except Exception as exc:  # noqa: BLE001 - cache failure must not lose the feed
+            logger.warning("Article cache update failed for %s: %s", cache_root, exc)
     seen.prune()
     seen.save()
 

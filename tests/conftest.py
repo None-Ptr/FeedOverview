@@ -14,6 +14,7 @@ def cfg() -> dict:
         "feed_language": "en",
         "output_path": "docs/feed.xml",
         "seen_path": "cache/seen.json",
+        "article_cache_path": "cache/articles",
         "seen_retention_days": 30,
         "max_items": 5,
         "max_items_per_source": 3,
@@ -38,6 +39,8 @@ def cfg() -> dict:
             "temperature": 0.2,
             "max_summary_chars": 500,
             "ranking_criteria": "Relevance and freshness.",
+            "min_score": 3.0,
+            "min_quality_score": 3.0,
             "rank_batch_size": 2,
             "timeout": 30,
             "refine": {
