@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-25T14:57:22+00:00",
+  "total_days": 1,
+  "total_articles": 35,
+  "days": [
+    {
+      "date": "2026-12-25",
+      "file": "2026-12-25.json",
+      "count": 35,
+      "updated_at": "2026-12-25T14:57:22+00:00",
+      "categories": {
+        "Books": 2,
+        "Business": 2,
+        "Environment": 2,
+        "Ideas": 7,
+        "Learner": 1,
+        "News": 8,
+        "Science": 4,
+        "Sports": 1,
+        "Tech": 8
+      }
+    }
+  ]
+}
