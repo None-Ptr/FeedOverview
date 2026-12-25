@@ -149,22 +149,43 @@ def run(cfg: dict) -> int:
         ranked = rank_articles(extracted, cfg, llm, category=category)
         llm_cfg = cfg.get("llm") or {}
         min_score = float(llm_cfg.get("min_score", 3.0) or 0.0)
-        eligible = filter_by_score(ranked, min_score)
-        if len(eligible) < len(ranked):
+        has_scores = any(article.score is not None for article in ranked)
+        eligible = filter_by_score(ranked, min_score, drop_unscored=has_scores)
+        dropped = len(ranked) - len(eligible)
+        if dropped:
+            unscored = (
+                sum(1 for article in ranked if article.score is None) if has_scores else 0
+            )
+            below = dropped - unscored
+            suffix = f" and {unscored} unscored" if unscored else ""
             logger.info(
-                "Category %s: dropped %d articles below score %.1f",
+                "Category %s: dropped %d articles below score %.1f%s",
                 category.key,
-                len(ranked) - len(eligible),
+                below,
                 min_score,
+                suffix,
             )
         min_quality = float(llm_cfg.get("min_quality_score", 3.0) or 0.0)
-        quality_eligible = filter_by_quality(eligible, min_quality)
+        has_quality = any(article.quality_score is not None for article in eligible)
+        quality_eligible = filter_by_quality(
+            eligible, min_quality, drop_unscored=has_quality
+        )
         if len(quality_eligible) < len(eligible):
+            unscored_quality = (
+                sum(1 for article in eligible if article.quality_score is None)
+                if has_quality
+                else 0
+            )
+            below_quality = len(eligible) - len(quality_eligible) - unscored_quality
+            suffix = (
+                f" and {unscored_quality} unscored quality" if unscored_quality else ""
+            )
             logger.info(
-                "Category %s: dropped %d low-quality articles below quality %.1f",
+                "Category %s: dropped %d low-quality articles below quality %.1f%s",
                 category.key,
-                len(eligible) - len(quality_eligible),
+                below_quality,
                 min_quality,
+                suffix,
             )
             if logger.isEnabledFor(logging.DEBUG):
                 for article in eligible:

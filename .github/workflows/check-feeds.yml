@@ -2,8 +2,19 @@ name: Check feeds
 
 on:
   workflow_dispatch:
+    inputs:
+      articles:
+        description: "Article pages to probe per feed (0 disables)"
+        required: false
+        default: "1"
+        type: string
+      strict:
+        description: "Fail when any feed or probed article fails"
+        required: false
+        default: false
+        type: boolean
   schedule:
-    # Weekly health check for feed URLs; results go to the job summary and an artifact.
+    # Weekly health check for feed URLs and one sample article per feed.
     - cron: "0 3 * * 1"
 
 permissions:
@@ -12,13 +23,13 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: pip
@@ -29,8 +40,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Probe feeds from the Actions runner
-        run: python tools/check_feeds.py
+      - name: Probe feeds and sample articles from the Actions runner
+        run: |
+          ARGS="--articles ${{ inputs.articles || '1' }}"
+          if [ "${{ inputs.strict }}" = "true" ]; then
+            ARGS="$ARGS --strict"
+          fi
+          python tools/check_feeds.py $ARGS
 
       - name: Upload report
         if: always()

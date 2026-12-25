@@ -76,26 +76,38 @@ def fallback_order(articles: list[Article]) -> list[Article]:
     return sorted(articles, key=lambda item: item.sort_key(), reverse=True)
 
 
-def filter_by_score(articles: list[Article], min_score: float) -> list[Article]:
-    """Drop scored items below ``min_score``; unscored items (no LLM) always pass."""
-    if min_score <= 0:
+def filter_by_score(
+    articles: list[Article], min_score: float, *, drop_unscored: bool = False
+) -> list[Article]:
+    """Drop scored items below ``min_score``; unscored items pass unless asked to drop."""
+    if min_score <= 0 and not drop_unscored:
         return list(articles)
-    return [
-        article
-        for article in articles
-        if article.score is None or article.score >= min_score
-    ]
+    kept: list[Article] = []
+    for article in articles:
+        if article.score is None:
+            if not drop_unscored:
+                kept.append(article)
+            continue
+        if min_score <= 0 or article.score >= min_score:
+            kept.append(article)
+    return kept
 
 
-def filter_by_quality(articles: list[Article], min_quality: float) -> list[Article]:
-    """Drop LLM-scored low-quality items; unscored items (no LLM) always pass."""
-    if min_quality <= 0:
+def filter_by_quality(
+    articles: list[Article], min_quality: float, *, drop_unscored: bool = False
+) -> list[Article]:
+    """Drop LLM-scored low-quality items; unscored items pass unless asked to drop."""
+    if min_quality <= 0 and not drop_unscored:
         return list(articles)
-    return [
-        article
-        for article in articles
-        if article.quality_score is None or article.quality_score >= min_quality
-    ]
+    kept: list[Article] = []
+    for article in articles:
+        if article.quality_score is None:
+            if not drop_unscored:
+                kept.append(article)
+            continue
+        if min_quality <= 0 or article.quality_score >= min_quality:
+            kept.append(article)
+    return kept
 
 
 def select_for_llm(articles: list[Article], limit: int, max_per_source: int = 0) -> list[Article]:

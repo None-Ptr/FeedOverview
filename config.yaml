@@ -649,7 +649,7 @@ extract:
   timeout: 12          # seconds per HTTP request
   retries: 1           # retries after the first failure
   max_workers: 10      # concurrent feed downloads and page extractions
-  user_agent: "Mozilla/5.0 (compatible; FeedAggregator/1.0; +https://github.com/) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
   fast: true           # trafilatura: skip the slower fallback extractors
   favor_recall: true   # trafilatura: prefer recall over precision
   max_content_chars: 8000   # body length kept in memory / feed

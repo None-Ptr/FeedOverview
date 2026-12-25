@@ -16,7 +16,9 @@ def _patch(monkeypatch, outcomes):
     calls = []
 
     def fake_get(url, **kwargs):
-        calls.append(kwargs)
+        recorded = dict(kwargs)
+        recorded["headers"] = dict(kwargs.get("headers") or {})
+        calls.append(recorded)
         outcome = outcomes.pop(0) if len(outcomes) > 1 else outcomes[0]
         if isinstance(outcome, Exception):
             raise outcome
@@ -66,3 +68,25 @@ class TestHttpGet:
         calls = _patch(monkeypatch, [FakeResponse(503)])
         assert http_module.get("https://example.com", retries=0) is None
         assert len(calls) == 1
+
+    def test_sends_browser_like_headers(self, monkeypatch):
+        calls = _patch(monkeypatch, [FakeResponse()])
+        http_module.get("https://example.com/a", user_agent="Mozilla/5.0 Test")
+        headers = calls[0]["headers"]
+        assert headers["User-Agent"] == "Mozilla/5.0 Test"
+        assert headers["Accept-Language"].startswith("en-US")
+        assert headers["Sec-Fetch-Mode"] == "navigate"
+        assert headers["Referer"] == "https://example.com/"
+
+    def test_403_retries_with_alternate_user_agent(self, monkeypatch):
+        calls = _patch(monkeypatch, [FakeResponse(403), FakeResponse(200)])
+        response = http_module.get("https://example.com/a", retries=1, user_agent="Primary UA")
+        assert response is not None and response.status_code == 200
+        assert len(calls) == 2
+        assert calls[0]["headers"]["User-Agent"] == "Primary UA"
+        assert calls[1]["headers"]["User-Agent"] == http_module.ALTERNATE_USER_AGENT
+
+    def test_403_gives_up_after_alternate_user_agent(self, monkeypatch):
+        calls = _patch(monkeypatch, [FakeResponse(403)])
+        assert http_module.get("https://example.com/a", retries=2) is None
+        assert len(calls) == 2

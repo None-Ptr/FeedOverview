@@ -11,7 +11,7 @@ ranks each topic against a learning-oriented interest profile, deletes the unrea
 winners, and publishes 18 RSS 2.0 files from GitHub Pages: one per category plus a combined feed.
 
 [![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.14-3776AB?logo=python&logoColor=white)](#quick-start)
-[![Tests](https://img.shields.io/badge/tests-166%20passing-2ea44f)](#tests)
+[![Tests](https://img.shields.io/badge/tests-194%20passing-2ea44f)](#tests)
 [![RSS](https://img.shields.io/badge/output-RSS%202.0-f26522?logo=rss&logoColor=white)](#output-format)
 [![LLM](https://img.shields.io/badge/LLM-OpenAI%20compatible-6b4fbb)](#environment-variables)
 [![Runs on](https://img.shields.io/badge/runs%20on-GitHub%20Actions%20%2B%20Pages-2088ff?logo=githubactions&logoColor=white)](#deploy-github-actions--github-pages)
@@ -100,7 +100,7 @@ Four guarantees are built into that chain:
 | --- | --- | --- |
 | Feed fetch | Source skipped, others continue | Partial run, still publishes |
 | Body extraction | Article dropped (no summary stub or consent shell), link stays unseen | Retried next run |
-| Ranking | Time + source-weight ordering for that category; scored items below `min_score` are dropped | Only worthwhile items published |
+| Ranking | Time + source-weight ordering for that category; scored items below `min_score` and unscored items are dropped when ranking is partial | Only worthwhile, scored items published |
 | Refinement | That item keeps its truncated original body | Feed still complete |
 
 A category with no new or extractable articles still gets a valid, empty feed file, so no category
@@ -110,7 +110,7 @@ Steps in code:
 
 | # | Function | What happens |
 | --- | --- | --- |
-| 1 | `fetch_all()` | ThreadPoolExecutor(10), 12 s timeout, 1 retry, browser-like UA |
+| 1 | `fetch_all()` | ThreadPoolExecutor(10), 12 s timeout, 1 retry, browser-like headers/UA, 403 retries once with an alternate UA |
 | 2 | `dedupe_articles()` | Normalized link (tracking params, fragments, trailing slashes removed) |
 | 3 | `group_articles()` + `select_for_llm()` | Partition by category, then keep up to `max_candidates_per_category` with `max_candidates_per_source` per feed |
 | 4 | `enrich_all()` | trafilatura extraction, body capped at `extract.max_content_chars` |
@@ -223,7 +223,7 @@ pip install -r requirements.txt
 pip install pytest            # only needed for the tests
 
 python -m src.main            # writes docs/feeds/*.xml, docs/feed.xml, docs/index.html
-python -m pytest              # 187 offline tests
+python -m pytest              # 194 offline tests
 ```
 
 No key? Still works — ranking degrades to "newest first + source weight" and refinement is skipped,
@@ -294,13 +294,18 @@ Feed lists exported from other tools (`{ title, url, category }`) can be pasted 
 ### Checking sources from GitHub Actions
 
 Feed URLs behave differently on a cloud runner than on a home connection. Run
-**Actions → Check feeds → Run workflow** to probe all configured feeds from an Ubuntu runner. The
-job writes a reachability table to the run summary and uploads `feed-check.md`; the aggregation
-pipeline itself skips dead sources without failing.
+**Actions → Check feeds → Run workflow** to probe all configured feeds and one sample article page
+per feed from an Ubuntu runner. The job uses the same browser-like headers and 403 User-Agent
+retry as the aggregator, writes reachability + article-extraction tables to the run summary, and
+uploads `feed-check.md`; the aggregation pipeline itself skips dead sources without failing.
+
+The manual workflow accepts `articles` (sample pages per feed, default `1`, `0` disables article
+probes) and `strict` (fail when a feed or probed article fails). The scheduled check runs weekly.
 
 ```bash
-python tools/check_feeds.py            # same report locally
-python tools/check_feeds.py --strict   # exit 1 if any feed fails
+python tools/check_feeds.py                          # feed + 1 article probe per feed
+python tools/check_feeds.py --articles 0             # feed URLs only
+python tools/check_feeds.py --articles 2 --strict    # exit 1 on any failure
 ```
 
 ### `extract`
@@ -338,14 +343,15 @@ python tools/check_feeds.py --strict   # exit 1 if any feed fails
 | `max_input_chars` | `4000` | Body characters sent to the model (and the fallback excerpt length) |
 | `concurrency` | `3` | Parallel clean-up requests |
 | `drop_criteria` | built-in | Instructions describing what counts as unreadable, deletable text |
-| `max_drop_ratio` | `0.4` | Share of sentences the model may delete; a longer drop list is treated as summarising |
+| `max_drop_ratio` | `0.4` | Share of sentences the model may delete; a longer drop list gets one retry with an explicit budget |
 | `keep_title` | `true` | When true the model only picks sentences to delete |
 
 The pass never asks for new prose. The body is split into numbered sentences, the model replies
 with `{"drop":[3,7]}`, and the remaining sentences are joined back in their original order. A model
-that tries to delete more than `max_drop_ratio` of the text is assumed to be summarising, and the
-item keeps its original body instead. Prompts are English by default; `llm.ranking_criteria` and
-`llm.refine.drop_criteria` are configuration values if you want to tune what is kept or dropped.
+that tries to delete more than `max_drop_ratio` of the text is retried once with an explicit
+budget; if still over the limit, the item keeps its original body instead. Prompts are English by
+default; `llm.ranking_criteria` and `llm.refine.drop_criteria` are configuration values if you want
+to tune what is kept or dropped.
 
 ---
 
@@ -480,7 +486,7 @@ Levers, cheapest first:
 | Ranking call fails or returns invalid JSON | That batch is ordered by time; the run continues |
 | All ranking batches fail | Whole run uses the fallback ordering |
 | One refinement call fails or returns invalid JSON | That item keeps its truncated original body, stays in the feed |
-| The model deletes more than `max_drop_ratio` of the sentences | Treated as summarising: the item keeps its original body |
+| The model deletes more than `max_drop_ratio` of the sentences | Retried once with an explicit budget; if still over, the item keeps its original body |
 | Provider throttles the account (`429` / `1302`) | Backoff, one retry, then per-item fallback |
 | `cache/seen.json` corrupt or missing | Warning, cache starts empty, links re-evaluated |
 | Article cache write fails or a day file is corrupt | Warning, feed still publishes; corrupt day skipped in index |
@@ -496,7 +502,7 @@ crashing the run.
 ## Tests
 
 ```bash
-python -m pytest          # 187 tests, no network, no API key
+python -m pytest          # 194 tests, no network, no API key
 ```
 
 | Area | File |
@@ -540,7 +546,7 @@ Judgement calls made where the original brief was ambiguous or contradicted itse
    in parentheses that the body is an excerpt because refinement was skipped or failed.
 8. **Clean-up output validation.** The model returns 1-based sentence indices; non-numeric and
    out-of-range entries are discarded. A drop list covering more than `max_drop_ratio` of the
-   sentences is rejected as summarising, and a surviving body under 20 characters also falls back
+   sentences triggers one retry with an explicit budget; a surviving body under 20 characters also falls back
    to the original.
 9. **Short articles are not refined.** Bodies under 80 characters, or under three sentences, pass
    through unchanged.

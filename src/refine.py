@@ -43,7 +43,12 @@ REFINE_SYSTEM_PROMPT = (
 )
 
 
-def build_refine_messages(article: Article, numbered: list[tuple[int, str]], cfg: dict) -> list[dict]:
+def build_refine_messages(
+    article: Article,
+    numbered: list[tuple[int, str]],
+    cfg: dict,
+    max_drop: Optional[int] = None,
+) -> list[dict]:
     refine_cfg = (cfg.get("llm", {}) or {}).get("refine", {}) or {}
     guide = str(refine_cfg.get("drop_criteria") or "").strip() or DEFAULT_GUIDE
     keep_title = bool(refine_cfg.get("keep_title", True))
@@ -58,6 +63,13 @@ def build_refine_messages(article: Article, numbered: list[tuple[int, str]], cfg
         )
         json_hint = '{"drop":[2],"title":"..."}'
 
+    budget_rule = ""
+    if max_drop is not None:
+        budget_rule = (
+            f"- Delete at most {max_drop} of the {len(numbered)} sentences; "
+            "remove only clear boilerplate.\n"
+        )
+
     listing = "\n".join(f"{index}: {text}" for index, text in numbered)
     user_prompt = (
         f"What to delete: {guide}\n\n"
@@ -67,7 +79,8 @@ def build_refine_messages(article: Article, numbered: list[tuple[int, str]], cfg
         "- Use only the indices listed below; never merge or reorder sentences.\n"
         "- Length is not a reason to delete: an article with nothing to remove gets an empty list.\n"
         "- Do not add ratings, commentary or notes about the editing itself.\n"
-        f"- {title_rule}\n\n"
+        f"- {title_rule}\n"
+        f"{budget_rule}\n"
         f"Source: {article.source_name}\n"
         f"Original title: {article.title}\n\n"
         "Sentences (index: text):\n"
@@ -134,27 +147,38 @@ def _refine_one(article: Article, cfg: dict, llm) -> None:
         return
 
     numbered = [(index, text) for paragraph in paragraphs for index, text in paragraph]
-    messages = build_refine_messages(article, numbered, cfg)
-    try:
-        data = llm.chat_json(messages, retries=1)
-    except Exception as exc:  # noqa: BLE001 - defensive, chat_json already catches
-        _apply_fallback(article, fallback, f"LLM call raised: {exc}")
-        return
-
-    if not data:
-        _apply_fallback(article, fallback, "no usable JSON response")
-        return
-
-    drop = parse_drop_indices(data, total)
+    budget = int(total * max_drop_ratio)
+    drop, error, data = _request_drop(article, numbered, total, cfg, llm, budget)
     if drop is None:
-        _apply_fallback(article, fallback, "missing or unusable 'drop' list")
+        _apply_fallback(article, fallback, error or "no usable drop list")
         return
 
-    if len(drop) > int(total * max_drop_ratio):
-        _apply_fallback(
-            article, fallback, f"model asked to delete {len(drop)} of {total} sentences"
+    if len(drop) > budget:
+        logger.info(
+            "Refinement over limit for %s (%d of %d sentences), retrying with budget %d",
+            article.link,
+            len(drop),
+            total,
+            budget,
         )
-        return
+        retry_note = (
+            f"Your previous answer tried to delete {len(drop)} of {total} sentences, "
+            f"which exceeds the limit of {budget}. Delete at most {budget} sentences, "
+            "only clear non-article boilerplate; keep all factual sentences."
+        )
+        drop, error, data = _request_drop(
+            article, numbered, total, cfg, llm, budget, extra_instruction=retry_note
+        )
+        if drop is None:
+            _apply_fallback(article, fallback, f"{error} on retry" if error else "retry failed")
+            return
+        if len(drop) > budget:
+            _apply_fallback(
+                article,
+                fallback,
+                f"model asked to delete {len(drop)} of {total} sentences after retry",
+            )
+            return
 
     kept = rebuild_body(paragraphs, drop)
     if len(kept) < MIN_KEPT_CHARS:
@@ -166,11 +190,35 @@ def _refine_one(article: Article, cfg: dict, llm) -> None:
     logger.debug("Cleaned %s: dropped %d of %d sentences", article.link, len(drop), total)
 
     if not keep_title:
-        candidate_title = data.get("title")
+        candidate_title = data.get("title") if isinstance(data, dict) else None
         if isinstance(candidate_title, str):
             cleaned = candidate_title.strip()
             if 0 < len(cleaned) <= MAX_TITLE_CHARS:
                 article.refined_title = cleaned
+
+
+def _request_drop(
+    article: Article,
+    numbered: list[tuple[int, str]],
+    total: int,
+    cfg: dict,
+    llm,
+    max_drop: int,
+    extra_instruction: str = "",
+) -> tuple[Optional[set[int]], Optional[str], Optional[dict]]:
+    messages = build_refine_messages(article, numbered, cfg, max_drop=max_drop)
+    if extra_instruction:
+        messages[-1]["content"] += "\n\n" + extra_instruction
+    try:
+        data = llm.chat_json(messages, retries=1)
+    except Exception as exc:  # noqa: BLE001 - defensive, chat_json already catches
+        return None, f"LLM call raised: {exc}", None
+    if not data:
+        return None, "no usable JSON response", None
+    drop = parse_drop_indices(data, total)
+    if drop is None:
+        return None, "missing or unusable 'drop' list", data
+    return drop, None, data
 
 
 def number_sentences(body: str) -> list[list[tuple[int, str]]]:

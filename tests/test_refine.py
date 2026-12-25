@@ -72,10 +72,30 @@ class TestRefine:
     def test_summarising_is_rejected(self, cfg):
         article = make_article(title="Budget", link="https://example.com/all", content=BODY)
 
-        refine_articles([article], cfg, FakeLLM(lambda messages: {"drop": [1, 2, 3, 4, 5]}))
+        llm = FakeLLM(lambda messages: {"drop": [1, 2, 3, 4, 5]})
+        refine_articles([article], cfg, llm)
 
         assert article.refine_failed is True
         assert article.refined_content == BODY
+        assert len(llm.calls) == 2
+
+    def test_over_limit_retries_once_with_smaller_budget(self, cfg):
+        article = make_article(title="Budget", link="https://example.com/retry", content=BODY)
+        calls = {"count": 0}
+
+        def responder(messages):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                return {"drop": [1, 2, 3, 4, 5]}
+            prompt = messages[-1]["content"]
+            assert "exceeds the limit" in prompt
+            return {"drop": [3]}
+
+        refine_articles([article], cfg, FakeLLM(responder))
+
+        assert article.refine_failed is False
+        assert "Subscribe" not in article.refined_content
+        assert "The city council approved the budget on Tuesday." in article.refined_content
 
     def test_out_of_range_indices_fall_back(self, cfg):
         article = make_article(title="Budget", link="https://example.com/oob", content=BODY)

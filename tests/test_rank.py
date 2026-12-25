@@ -109,6 +109,13 @@ class TestMinScoreFilter:
         article.score = 0.0
         assert filter_by_score([article], 0.0) == [article]
 
+    def test_drop_unscored_removes_items_without_score(self):
+        scored = _article("scored", "https://example.com/scored", 1)
+        scored.score = 8.0
+        unscored = _article("unscored", "https://example.com/unscored", 2)
+
+        assert filter_by_score([scored, unscored], 3.0, drop_unscored=True) == [scored]
+
     def test_ranking_prompt_marks_clickbait_and_puzzles_as_junk(self):
         assert "clickbait" in RANK_JSON_SPEC
         assert "crosswords" in RANK_JSON_SPEC
@@ -152,6 +159,13 @@ class TestQualityScoring:
         article = _article("junk", "https://example.com/junk", 1)
         article.quality_score = 0.0
         assert filter_by_quality([article], 0.0) == [article]
+
+    def test_drop_unscored_quality_removes_missing_quality(self):
+        scored = _article("scored", "https://example.com/scored", 1)
+        scored.quality_score = 7.0
+        unscored = _article("unscored", "https://example.com/unscored", 2)
+
+        assert filter_by_quality([scored, unscored], 3.0, drop_unscored=True) == [scored]
 
 
 class TestPrefilter:

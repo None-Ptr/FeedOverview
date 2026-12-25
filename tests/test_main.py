@@ -94,6 +94,34 @@ def test_low_quality_articles_are_dropped(cfg, tmp_path, monkeypatch):
     assert [item.findtext("title") for item in root.findall("./channel/item")] == ["Good"]
 
 
+def test_unscored_articles_are_dropped_when_ranking_is_partial(
+    cfg, tmp_path, monkeypatch
+):
+    _prepare(cfg, tmp_path, monkeypatch)
+    cfg["llm"]["refine"]["enabled"] = False
+    articles = [
+        make_article(title="Scored", link="https://example.com/scored", content=BODY, category="News"),
+        make_article(title="Unscored", link="https://example.com/unscored", content=BODY, category="News"),
+    ]
+    monkeypatch.setattr(main_module, "fetch_all", lambda c: articles)
+
+    def responder(messages):
+        return {
+            "order": [
+                {"index": 0, "score": 8.0, "reason": "good", "difficulty": 50, "quality": 8.0},
+            ]
+        }
+
+    fake = FakeLLM(responder)
+    fake.model = "fake-model"
+    monkeypatch.setattr(main_module, "LLMClient", lambda llm_cfg: fake)
+
+    assert main_module.run(cfg) == 0
+
+    root = ET.parse(cfg["output_path"]).getroot()
+    assert [item.findtext("title") for item in root.findall("./channel/item")] == ["Scored"]
+
+
 def test_article_without_body_is_dropped_not_summarised(cfg, tmp_path, monkeypatch):
     _prepare(cfg, tmp_path, monkeypatch)
     articles = [
