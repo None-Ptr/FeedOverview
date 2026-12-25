@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Iterable
 from urllib.parse import urljoin
 
@@ -91,13 +91,27 @@ def fetch_all(cfg: dict) -> list[Article]:
 
     with ThreadPoolExecutor(max_workers=min(workers, len(feeds)), thread_name_prefix="feed") as pool:
         futures = {
-            pool.submit(_safe_fetch, feed, extract_cfg, per_source): feed for feed in feeds
+            pool.submit(_safe_fetch, feed, extract_cfg, per_source): (index, feed)
+            for index, feed in enumerate(feeds)
         }
-        for future, feed in futures.items():
+        batches: dict[int, list[Article]] = {}
+        for future in as_completed(futures):
+            index, feed = futures[future]
             try:
-                collected.extend(future.result())
+                articles = future.result()
             except Exception as exc:  # defensive: _safe_fetch already guards
                 logger.warning("Feed %s failed unexpectedly: %s", feed.get("name"), exc)
+                articles = []
+            batches[index] = articles
+            logger.info(
+                "Fetched feeds %d/%d: %s -> %d entries",
+                len(batches),
+                len(feeds),
+                feed.get("name"),
+                len(articles),
+            )
+        for index in range(len(feeds)):
+            collected.extend(batches.get(index, []))
 
     logger.info("Collected %d raw entries from %d sources", len(collected), len(feeds))
     return collected

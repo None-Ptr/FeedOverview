@@ -114,6 +114,7 @@ def refine_articles(articles: list[Article], cfg: dict, llm=None) -> None:
 
     with ThreadPoolExecutor(max_workers=concurrency, thread_name_prefix="refine") as pool:
         futures = {pool.submit(_refine_one, article, cfg, llm): article for article in items}
+        done = 0
         for future in as_completed(futures):
             article = futures[future]
             try:
@@ -121,6 +122,17 @@ def refine_articles(articles: list[Article], cfg: dict, llm=None) -> None:
             except Exception as exc:  # noqa: BLE001 - _refine_one already guards
                 logger.warning("Refine task crashed for %s: %s", article.link, exc)
                 _apply_fallback(article, _fallback_text(article, cfg), "task crashed")
+            done += 1
+            outcome = (
+                "cleaned"
+                if article.refined_content and not article.refine_failed
+                else "fallback"
+                if article.refine_failed
+                else "unchanged"
+            )
+            logger.info(
+                "Refined %d/%d: %s -> %s", done, len(items), article.link, outcome
+            )
 
     refined = sum(1 for article in items if article.refined_content and not article.refine_failed)
     failed = sum(1 for article in items if article.refine_failed)

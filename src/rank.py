@@ -234,9 +234,17 @@ def rank_articles(articles: list[Article], cfg: dict, llm=None, category=None) -
     batch_size = max(1, int(cfg.get("llm", {}).get("rank_batch_size", 40)))
     scores: dict[int, tuple[float, str, Optional[int], Optional[float]]] = {}
     failed_batches = 0
+    total_batches = max(1, (len(items) + batch_size - 1) // batch_size)
 
-    for offset in range(0, len(items), batch_size):
+    for batch_number, offset in enumerate(range(0, len(items), batch_size), start=1):
         batch = items[offset : offset + batch_size]
+        logger.info(
+            "Ranking %s batch %d/%d (%d articles)",
+            category.key if category is not None else "all",
+            batch_number,
+            total_batches,
+            len(batch),
+        )
         try:
             # Deterministic samples: ranking should not drift between runs.
             data = llm.chat_json(

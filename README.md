@@ -4,7 +4,7 @@
 
 **Many RSS sources in. One calm, curated, AI-trimmed feed per topic out.**
 
-A zero-server aggregator built for English learners: it fetches 150+ quality English sources,
+A zero-server aggregator built for English learners: it fetches 320+ quality English sources,
 groups them into 17 topics — news, science, health, tech, business, environment, food, art, design,
 books, ideas, learner, sports, travel, education, policy and life — extracts the real article body,
 ranks each topic against a learning-oriented interest profile, deletes the unreadable parts of the
@@ -69,7 +69,7 @@ No database. No server. No client changes. One aggregation workflow and one YAML
 
 | Item | Detail |
 | --- | --- |
-| **Input** | 150+ RSS/Atom feeds, each with a `category` (`config.yaml`) |
+| **Input** | 320+ RSS/Atom feeds, each with a `category` (`config.yaml`) |
 | **Output** | `docs/feeds/<category>.xml` (17 files) + `docs/feed.xml` (combined) + `docs/index.html` |
 | **Schedule** | Every 6 hours (`workflow_dispatch` also supported) |
 | **Runtime** | Network-bound; a few minutes for 150 sources on a GitHub runner (60-minute workflow timeout) |
@@ -147,23 +147,23 @@ the feeds. Keys are English and stable; labels are what readers see.
 
 | Key | Label | Feed | Sources |
 | --- | --- | --- | --- |
-| `News` | 新闻 | [`feeds/news.xml`](docs/feeds/news.xml) | 12 |
-| `Science` | 科学 | [`feeds/science.xml`](docs/feeds/science.xml) | 19 |
-| `Health` | 健康 | [`feeds/health.xml`](docs/feeds/health.xml) | 7 |
-| `Tech` | 科技 | [`feeds/tech.xml`](docs/feeds/tech.xml) | 19 |
-| `Business` | 商业 | [`feeds/business.xml`](docs/feeds/business.xml) | 8 |
-| `Environment` | 环境 | [`feeds/environment.xml`](docs/feeds/environment.xml) | 7 |
+| `News` | 新闻 | [`feeds/news.xml`](docs/feeds/news.xml) | 23 |
+| `Science` | 科学 | [`feeds/science.xml`](docs/feeds/science.xml) | 27 |
+| `Health` | 健康 | [`feeds/health.xml`](docs/feeds/health.xml) | 8 |
+| `Tech` | 科技 | [`feeds/tech.xml`](docs/feeds/tech.xml) | 70 |
+| `Business` | 商业 | [`feeds/business.xml`](docs/feeds/business.xml) | 21 |
+| `Environment` | 环境 | [`feeds/environment.xml`](docs/feeds/environment.xml) | 8 |
 | `Food` | 食物 | [`feeds/food.xml`](docs/feeds/food.xml) | 7 |
-| `Art` | 艺术 | [`feeds/art.xml`](docs/feeds/art.xml) | 5 |
-| `Design` | 设计 | [`feeds/design.xml`](docs/feeds/design.xml) | 8 |
-| `Books` | 书籍文学 | [`feeds/books.xml`](docs/feeds/books.xml) | 15 |
-| `Ideas` | 思想文化 | [`feeds/ideas.xml`](docs/feeds/ideas.xml) | 21 |
-| `Learner` | 英语学习 | [`feeds/learner.xml`](docs/feeds/learner.xml) | 11 |
-| `Sports` | 体育 | [`feeds/sports.xml`](docs/feeds/sports.xml) | 6 |
-| `Travel` | 旅行 | [`feeds/travel.xml`](docs/feeds/travel.xml) | 6 |
+| `Art` | 艺术 | [`feeds/art.xml`](docs/feeds/art.xml) | 6 |
+| `Design` | 设计 | [`feeds/design.xml`](docs/feeds/design.xml) | 6 |
+| `Books` | 书籍文学 | [`feeds/books.xml`](docs/feeds/books.xml) | 13 |
+| `Ideas` | 思想文化 | [`feeds/ideas.xml`](docs/feeds/ideas.xml) | 77 |
+| `Learner` | 英语学习 | [`feeds/learner.xml`](docs/feeds/learner.xml) | 10 |
+| `Sports` | 体育 | [`feeds/sports.xml`](docs/feeds/sports.xml) | 13 |
+| `Travel` | 旅行 | [`feeds/travel.xml`](docs/feeds/travel.xml) | 10 |
 | `Education` | 教育 | [`feeds/education.xml`](docs/feeds/education.xml) | 9 |
-| `Policy` | 政策智库 | [`feeds/policy.xml`](docs/feeds/policy.xml) | 9 |
-| `Life` | 生活 | [`feeds/life.xml`](docs/feeds/life.xml) | 6 |
+| `Policy` | 政策智库 | [`feeds/policy.xml`](docs/feeds/policy.xml) | 11 |
+| `Life` | 生活 | [`feeds/life.xml`](docs/feeds/life.xml) | 7 |
 
 Add a category by adding it under `categories:` and giving feeds that key. A feed whose category is
 not declared is grouped under `Uncategorized` (label `未分类`) with a warning, so a typo never
@@ -371,7 +371,7 @@ the repository.
 ### Provider notes: Zhipu BigModel (智谱 GLM)
 
 Verified end to end on a 15-source subset (same code path). The shipped configuration is larger:
-175 sources across 17 categories, up to 102 published items per run (6 per category).
+326 sources across 17 categories, up to 102 published items per run (6 per category).
 
 ```bash
 LLM_BASE_URL="https://open.bigmodel.cn/api/paas/v4"
@@ -572,7 +572,7 @@ Judgement calls made where the original brief was ambiguous or contradicted itse
     warning instead of being dropped; the declared list remains authoritative.
 18. **Per-category caps, not one global cap.** `max_candidates_per_category` prevents one high-volume
     topic (Ideas, Tech) from starving quieter ones (Art, Travel) before extraction.
-    `max_candidates_per_source` does the same inside a category: with 175 sources, one prolific
+    `max_candidates_per_source` does the same inside a category: with 326 sources, one prolific
     news feed would otherwise fill every candidate slot.
 
 ---

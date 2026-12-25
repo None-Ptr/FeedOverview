@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Iterable, Optional
 
 from trafilatura import extract
@@ -124,13 +124,23 @@ def enrich_all(articles: Iterable[Article], extract_cfg: dict) -> None:
 
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="extract") as pool:
         futures = {pool.submit(enrich_article, article, extract_cfg): article for article in items}
-        for future, article in futures.items():
+        done = 0
+        for future in as_completed(futures):
+            article = futures[future]
             try:
                 future.result()
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Extraction task failed for %s: %s", article.link, exc)
                 article.content = ""
                 article.extraction_failed = True
+            done += 1
+            logger.info(
+                "Extracted bodies %d/%d: %s -> %s",
+                done,
+                len(items),
+                article.link,
+                "ok" if has_body(article) else "dropped",
+            )
 
 
 def has_body(article: Article) -> bool:

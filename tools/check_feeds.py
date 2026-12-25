@@ -14,7 +14,7 @@ import argparse
 import os
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -253,15 +253,39 @@ def main(argv: list[str] | None = None) -> int:
     extract_cfg = cfg.get("extract") or {}
 
     started = time.time()
+    total = len(feeds)
+    results: list[Result] = []
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
-        results = list(
-            pool.map(
-                lambda feed: check_feed(
-                    feed, extract_cfg, args.timeout, args.retries, articles
-                ),
-                feeds,
+        futures = {
+            pool.submit(
+                check_feed, feed, extract_cfg, args.timeout, args.retries, articles
+            ): feed
+            for feed in feeds
+        }
+        for future in as_completed(futures):
+            feed = futures[future]
+            try:
+                result = future.result()
+            except Exception as exc:  # noqa: BLE001 - keep probing other feeds
+                result = Result(
+                    category=str(feed.get("category") or ""),
+                    label=str(feed.get("category_label") or feed.get("category") or ""),
+                    name=str(feed.get("name") or feed.get("url") or "unknown"),
+                    url=str(feed.get("url") or ""),
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+            results.append(result)
+            done = len(results)
+            status = "OK  " if result.ok and result.articles_ok else "FAIL"
+            detail = (
+                f"entries={result.entries}, articles={result.article_summary}"
+                if result.ok
+                else f"error={result.error or 'failed'}"
             )
-        )
+            print(
+                f"[{done}/{total}] {status} {result.category:11} {result.name} ({detail})",
+                flush=True,
+            )
 
     report = build_report(results, args.config)
     Path(args.report).write_text(report, encoding="utf-8")
