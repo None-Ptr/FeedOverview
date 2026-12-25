@@ -4,7 +4,7 @@
 
 **Many RSS sources in. One calm, curated, AI-trimmed feed per topic out.**
 
-A zero-server aggregator built for English learners: it fetches 320+ quality English sources,
+A zero-server aggregator built for English learners: it fetches 280+ quality English sources,
 groups them into 17 topics — news, science, health, tech, business, environment, food, art, design,
 books, ideas, learner, sports, travel, education, policy and life — extracts the real article body,
 ranks each topic against a learning-oriented interest profile, deletes the unreadable parts of the
@@ -69,7 +69,7 @@ No database. No server. No client changes. One aggregation workflow and one YAML
 
 | Item | Detail |
 | --- | --- |
-| **Input** | 320+ RSS/Atom feeds, each with a `category` (`config.yaml`) |
+| **Input** | 280+ RSS/Atom feeds, each with a `category` (`config.yaml`) |
 | **Output** | `docs/feeds/<category>.xml` (17 files) + `docs/feed.xml` (combined) + `docs/index.html` |
 | **Schedule** | Every 6 hours (`workflow_dispatch` also supported) |
 | **Runtime** | Network-bound; a few minutes for 150 sources on a GitHub runner (60-minute workflow timeout) |
@@ -150,7 +150,7 @@ the feeds. Keys are English and stable; labels are what readers see.
 | `News` | 新闻 | [`feeds/news.xml`](docs/feeds/news.xml) | 23 |
 | `Science` | 科学 | [`feeds/science.xml`](docs/feeds/science.xml) | 27 |
 | `Health` | 健康 | [`feeds/health.xml`](docs/feeds/health.xml) | 8 |
-| `Tech` | 科技 | [`feeds/tech.xml`](docs/feeds/tech.xml) | 70 |
+| `Tech` | 科技 | [`feeds/tech.xml`](docs/feeds/tech.xml) | 27 |
 | `Business` | 商业 | [`feeds/business.xml`](docs/feeds/business.xml) | 21 |
 | `Environment` | 环境 | [`feeds/environment.xml`](docs/feeds/environment.xml) | 8 |
 | `Food` | 食物 | [`feeds/food.xml`](docs/feeds/food.xml) | 7 |
@@ -371,7 +371,7 @@ the repository.
 ### Provider notes: Zhipu BigModel (智谱 GLM)
 
 Verified end to end on a 15-source subset (same code path). The shipped configuration is larger:
-326 sources across 17 categories, up to 102 published items per run (6 per category).
+283 sources across 17 categories, up to 102 published items per run (6 per category).
 
 ```bash
 LLM_BASE_URL="https://open.bigmodel.cn/api/paas/v4"
@@ -572,7 +572,7 @@ Judgement calls made where the original brief was ambiguous or contradicted itse
     warning instead of being dropped; the declared list remains authoritative.
 18. **Per-category caps, not one global cap.** `max_candidates_per_category` prevents one high-volume
     topic (Ideas, Tech) from starving quieter ones (Art, Travel) before extraction.
-    `max_candidates_per_source` does the same inside a category: with 326 sources, one prolific
+    `max_candidates_per_source` does the same inside a category: with 283 sources, one prolific
     news feed would otherwise fill every candidate slot.
 
 ---
