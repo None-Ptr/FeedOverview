@@ -1,9 +1,31 @@
 {
   "version": 1,
-  "updated_at": "2026-12-25T22:52:21+00:00",
-  "total_days": 1,
-  "total_articles": 149,
+  "updated_at": "2026-12-26T05:20:46+00:00",
+  "total_days": 2,
+  "total_articles": 231,
   "days": [
+    {
+      "date": "2026-12-26",
+      "file": "2026-12-26.json",
+      "count": 82,
+      "updated_at": "2026-12-26T05:20:46+00:00",
+      "categories": {
+        "Books": 2,
+        "Business": 8,
+        "Education": 8,
+        "Environment": 1,
+        "Food": 1,
+        "Ideas": 8,
+        "Learner": 1,
+        "Life": 5,
+        "News": 8,
+        "Policy": 8,
+        "Science": 8,
+        "Sports": 8,
+        "Tech": 8,
+        "Travel": 8
+      }
+    },
     {
       "date": "2026-12-25",
       "file": "2026-12-25.json",
