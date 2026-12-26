@@ -1,30 +1,31 @@
 {
   "version": 1,
-  "updated_at": "2026-12-26T12:47:49+00:00",
+  "updated_at": "2026-12-26T21:40:16+00:00",
   "total_days": 2,
-  "total_articles": 299,
+  "total_articles": 368,
   "days": [
     {
       "date": "2026-12-26",
       "file": "2026-12-26.json",
-      "count": 150,
-      "updated_at": "2026-12-26T12:47:49+00:00",
+      "count": 219,
+      "updated_at": "2026-12-26T21:40:16+00:00",
       "categories": {
         "Art": 3,
-        "Books": 4,
-        "Business": 16,
-        "Education": 9,
+        "Books": 7,
+        "Business": 24,
+        "Education": 11,
         "Environment": 3,
-        "Food": 2,
-        "Ideas": 16,
-        "Learner": 1,
-        "Life": 6,
-        "News": 16,
-        "Policy": 12,
-        "Science": 16,
-        "Sports": 16,
-        "Tech": 16,
-        "Travel": 14
+        "Food": 3,
+        "Health": 2,
+        "Ideas": 24,
+        "Learner": 2,
+        "Life": 7,
+        "News": 24,
+        "Policy": 15,
+        "Science": 24,
+        "Sports": 24,
+        "Tech": 24,
+        "Travel": 22
       }
     },
     {
