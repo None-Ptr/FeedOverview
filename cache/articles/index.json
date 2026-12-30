@@ -1,9 +1,26 @@
 {
   "version": 1,
-  "updated_at": "2026-12-29T23:25:43+00:00",
-  "total_days": 5,
-  "total_articles": 1009,
+  "updated_at": "2026-12-30T05:44:18+00:00",
+  "total_days": 6,
+  "total_articles": 1066,
   "days": [
+    {
+      "date": "2026-12-30",
+      "file": "2026-12-30.json",
+      "count": 57,
+      "updated_at": "2026-12-30T05:44:18+00:00",
+      "categories": {
+        "Art": 1,
+        "Business": 8,
+        "Environment": 5,
+        "Ideas": 8,
+        "News": 8,
+        "Policy": 3,
+        "Science": 8,
+        "Sports": 8,
+        "Tech": 8
+      }
+    },
     {
       "date": "2026-12-29",
       "file": "2026-12-29.json",
