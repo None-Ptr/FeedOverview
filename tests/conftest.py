@@ -33,6 +33,7 @@ def cfg() -> dict:
             "favor_recall": True,
             "max_content_chars": 4000,
             "min_content_chars": 80,
+            "bpc_fetch": {"enabled": False, "use_browser": False, "timeout": 30},
         },
         "llm": {
             "model": "test-model",

@@ -4,14 +4,14 @@
 
 **Many RSS sources in. One calm, curated, AI-trimmed feed per topic out.**
 
-A zero-server aggregator built for English learners: it fetches 280+ quality English sources,
+A zero-server aggregator built for English learners: it fetches 250+ quality English sources,
 groups them into 17 topics — news, science, health, tech, business, environment, food, art, design,
 books, ideas, learner, sports, travel, education, policy and life — extracts the real article body,
 ranks each topic against a learning-oriented interest profile, deletes the unreadable parts of the
 winners, and publishes 18 RSS 2.0 files from GitHub Pages: one per category plus a combined feed.
 
 [![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.14-3776AB?logo=python&logoColor=white)](#quick-start)
-[![Tests](https://img.shields.io/badge/tests-194%20passing-2ea44f)](#tests)
+[![Tests](https://img.shields.io/badge/tests-208%20passing-2ea44f)](#tests)
 [![RSS](https://img.shields.io/badge/output-RSS%202.0-f26522?logo=rss&logoColor=white)](#output-format)
 [![LLM](https://img.shields.io/badge/LLM-OpenAI%20compatible-6b4fbb)](#environment-variables)
 [![Runs on](https://img.shields.io/badge/runs%20on-GitHub%20Actions%20%2B%20Pages-2088ff?logo=githubactions&logoColor=white)](#deploy-github-actions--github-pages)
@@ -46,7 +46,9 @@ FeedOverview does the boring part of reading for you:
   guesses. Subscribe only to the topics you want, or to the combined feed.
 - **Real article bodies.** Pages are fetched and parsed with trafilatura, so entries carry text, not
   a one-line teaser. If a body cannot be extracted — or the page is only a cookie wall or embed
-  prompt — the entry is dropped rather than published as a summary stub.
+  prompt — the entry is dropped rather than published as a summary stub. With
+  `extract.bpc_fetch.enabled`, a blocked or paywalled page gets one extra attempt through
+  [bpc-fetch](https://pypi.org/project/bpc-fetch/) (per-site crawler headers and archive fallback).
 - **Ranked against *your* interest profile**, not an editor's. One LLM call per category per batch
   returns relevance, reading difficulty, an independent 0–10 quality score, and reasons. Clickbait,
   listicles, quizzes and puzzles score 0–2 on both and are dropped by the `min_score` and
@@ -69,11 +71,11 @@ No database. No server. No client changes. One aggregation workflow and one YAML
 
 | Item | Detail |
 | --- | --- |
-| **Input** | 280+ RSS/Atom feeds, each with a `category` (`config.yaml`) |
+| **Input** | 250+ RSS/Atom feeds, each with a `category` (`config.yaml`) |
 | **Output** | `docs/feeds/<category>.xml` (17 files) + `docs/feed.xml` (combined) + `docs/index.html` |
 | **Schedule** | Every 6 hours (`workflow_dispatch` also supported) |
 | **Runtime** | Network-bound; a few minutes for 150 sources on a GitHub runner (60-minute workflow timeout) |
-| **Dependencies** | `feedparser`, `feedgen`, `requests`, `trafilatura`, `openai`, `PyYAML`, `python-dateutil` |
+| **Dependencies** | `feedparser`, `feedgen`, `requests`, `trafilatura`, `openai`, `PyYAML`, `python-dateutil`, `bpc-fetch` |
 | **Cost** | 0 with a free model; ~US$7–10/month at `gpt-4o-mini`-class pricing ([details](#cost-model-and-cost-control)) |
 | **Secrets** | `LLM_API_KEY` only (plus optional `LLM_BASE_URL`, `LLM_MODEL`) |
 
@@ -99,7 +101,7 @@ Four guarantees are built into that chain:
 | Stage | If it fails | Result |
 | --- | --- | --- |
 | Feed fetch | Source skipped, others continue | Partial run, still publishes |
-| Body extraction | Article dropped (no summary stub or consent shell), link stays unseen | Retried next run |
+| Body extraction | Article dropped (no summary stub or consent shell), link stays unseen; one bpc-fetch fallback first when enabled | Retried next run |
 | Ranking | Time + source-weight ordering for that category; scored items below `min_score` and unscored items are dropped when ranking is partial | Only worthwhile, scored items published |
 | Refinement | That item keeps its truncated original body | Feed still complete |
 
@@ -147,22 +149,22 @@ the feeds. Keys are English and stable; labels are what readers see.
 
 | Key | Label | Feed | Sources |
 | --- | --- | --- | --- |
-| `News` | 新闻 | [`feeds/news.xml`](docs/feeds/news.xml) | 23 |
-| `Science` | 科学 | [`feeds/science.xml`](docs/feeds/science.xml) | 27 |
+| `News` | 新闻 | [`feeds/news.xml`](docs/feeds/news.xml) | 20 |
+| `Science` | 科学 | [`feeds/science.xml`](docs/feeds/science.xml) | 24 |
 | `Health` | 健康 | [`feeds/health.xml`](docs/feeds/health.xml) | 8 |
 | `Tech` | 科技 | [`feeds/tech.xml`](docs/feeds/tech.xml) | 27 |
-| `Business` | 商业 | [`feeds/business.xml`](docs/feeds/business.xml) | 21 |
+| `Business` | 商业 | [`feeds/business.xml`](docs/feeds/business.xml) | 19 |
 | `Environment` | 环境 | [`feeds/environment.xml`](docs/feeds/environment.xml) | 8 |
-| `Food` | 食物 | [`feeds/food.xml`](docs/feeds/food.xml) | 7 |
+| `Food` | 食物 | [`feeds/food.xml`](docs/feeds/food.xml) | 6 |
 | `Art` | 艺术 | [`feeds/art.xml`](docs/feeds/art.xml) | 6 |
 | `Design` | 设计 | [`feeds/design.xml`](docs/feeds/design.xml) | 6 |
-| `Books` | 书籍文学 | [`feeds/books.xml`](docs/feeds/books.xml) | 13 |
-| `Ideas` | 思想文化 | [`feeds/ideas.xml`](docs/feeds/ideas.xml) | 77 |
+| `Books` | 书籍文学 | [`feeds/books.xml`](docs/feeds/books.xml) | 14 |
+| `Ideas` | 思想文化 | [`feeds/ideas.xml`](docs/feeds/ideas.xml) | 64 |
 | `Learner` | 英语学习 | [`feeds/learner.xml`](docs/feeds/learner.xml) | 10 |
-| `Sports` | 体育 | [`feeds/sports.xml`](docs/feeds/sports.xml) | 13 |
+| `Sports` | 体育 | [`feeds/sports.xml`](docs/feeds/sports.xml) | 12 |
 | `Travel` | 旅行 | [`feeds/travel.xml`](docs/feeds/travel.xml) | 10 |
 | `Education` | 教育 | [`feeds/education.xml`](docs/feeds/education.xml) | 9 |
-| `Policy` | 政策智库 | [`feeds/policy.xml`](docs/feeds/policy.xml) | 11 |
+| `Policy` | 政策智库 | [`feeds/policy.xml`](docs/feeds/policy.xml) | 10 |
 | `Life` | 生活 | [`feeds/life.xml`](docs/feeds/life.xml) | 7 |
 
 Add a category by adding it under `categories:` and giving feeds that key. A feed whose category is
@@ -223,7 +225,7 @@ pip install -r requirements.txt
 pip install pytest            # only needed for the tests
 
 python -m src.main            # writes docs/feeds/*.xml, docs/feed.xml, docs/index.html
-python -m pytest              # 194 offline tests
+python -m pytest              # 208 offline tests
 ```
 
 No key? Still works — ranking degrades to "newest first + source weight" and refinement is skipped,
@@ -320,6 +322,9 @@ python tools/check_feeds.py --articles 2 --strict    # exit 1 on any failure
 | `favor_recall` | `true` | trafilatura: prefer recall over precision |
 | `max_content_chars` | `8000` | Body characters kept per article |
 | `min_content_chars` | `80` | Below this, extraction counts as failed → article dropped |
+| `bpc_fetch.enabled` | `true` | One fallback attempt through bpc-fetch when the normal fetch/extraction yields no body |
+| `bpc_fetch.use_browser` | `false` | Allow bpc-fetch's headless Chromium for script-blocking sites (2 concurrent browsers max); requires `playwright install chromium`, which the workflow installs when true. `config.yaml` ships `true` |
+| `bpc_fetch.timeout` | `30` | Seconds cap for the whole fallback attempt; `config.yaml` uses `90` with the browser enabled |
 
 ### `llm`
 
@@ -371,7 +376,7 @@ the repository.
 ### Provider notes: Zhipu BigModel (智谱 GLM)
 
 Verified end to end on a 15-source subset (same code path). The shipped configuration is larger:
-283 sources across 17 categories, up to 102 published items per run (6 per category).
+260 sources across 17 categories, up to 102 published items per run (6 per category).
 
 ```bash
 LLM_BASE_URL="https://open.bigmodel.cn/api/paas/v4"
@@ -480,8 +485,9 @@ Levers, cheapest first:
 | Failure | Behaviour |
 | --- | --- |
 | One source unreachable / 404 / malformed | Logged, source skipped, others continue |
-| Page download fails or returns 403 | Article dropped, never published as a summary stub |
-| trafilatura returns `None` or short text | Article dropped, never published as a summary stub |
+| Page download fails or returns 403 | Article dropped after the bpc-fetch fallback (when enabled), never published as a summary stub |
+| trafilatura returns `None` or short text | Same bpc-fetch fallback, then the article is dropped, never published as a summary stub |
+| bpc-fetch not installed or fallback fails | Logged at debug/info, behaviour identical to the normal drop path |
 | No `LLM_API_KEY`, client cannot be created | Ranking falls back to newest-first + weight, refinement skipped |
 | Ranking call fails or returns invalid JSON | That batch is ordered by time; the run continues |
 | All ranking batches fail | Whole run uses the fallback ordering |
@@ -502,7 +508,7 @@ crashing the run.
 ## Tests
 
 ```bash
-python -m pytest          # 194 tests, no network, no API key
+python -m pytest          # 208 tests, no network, no API key
 ```
 
 | Area | File |
@@ -572,7 +578,7 @@ Judgement calls made where the original brief was ambiguous or contradicted itse
     warning instead of being dropped; the declared list remains authoritative.
 18. **Per-category caps, not one global cap.** `max_candidates_per_category` prevents one high-volume
     topic (Ideas, Tech) from starving quieter ones (Art, Travel) before extraction.
-    `max_candidates_per_source` does the same inside a category: with 283 sources, one prolific
+    `max_candidates_per_source` does the same inside a category: with 260 sources, one prolific
     news feed would otherwise fill every candidate slot.
 
 ---

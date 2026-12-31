@@ -82,12 +82,47 @@ def extract_text(html: str, url: str, extract_cfg: dict) -> Optional[str]:
         return None
 
 
+def fetch_with_bpc(url: str, extract_cfg: dict) -> Optional[str]:
+    """Second-chance fetch through bpc-fetch for blocked or paywalled pages.
+
+    Disabled unless ``extract.bpc_fetch.enabled`` is set; returns None when the
+    optional dependency is missing, the request fails, or the text is unusable.
+    """
+    bpc_cfg = extract_cfg.get("bpc_fetch") or {}
+    if not bpc_cfg.get("enabled"):
+        return None
+    min_chars = int(extract_cfg.get("min_content_chars", 80))
+
+    try:
+        from . import bpcfetch
+
+        result = bpcfetch.fetch_article(url, extract_cfg)
+    except Exception as exc:  # noqa: BLE001 - fallback must never break extraction
+        logger.warning("bpc-fetch fallback crashed for %s: %s", url, exc)
+        return None
+    if not result:
+        return None
+
+    text = (result.get("text") or "").strip()
+    if len(text) < min_chars:
+        html = result.get("html") or ""
+        text = (extract_text(html, url, extract_cfg) or "").strip() if html else ""
+    if len(text) < min_chars or is_consent_shell(text):
+        return None
+    logger.info(
+        "bpc-fetch recovered %s via %s strategy", url, result.get("strategy", "unknown")
+    )
+    return text
+
+
 def enrich_article(article: Article, extract_cfg: dict) -> Article:
     """Attach the extracted body.
 
     When the page body cannot be extracted the article is flagged as failed and
     left without content; it is then dropped instead of being published as an
     RSS-summary stub (``summary`` is only ever a preview, not an article body).
+    With ``extract.bpc_fetch.enabled`` a blocked page gets one fallback attempt
+    through bpc-fetch before the article is dropped.
     """
     max_chars = int(extract_cfg.get("max_content_chars", 8000))
     min_chars = int(extract_cfg.get("min_content_chars", 80))
@@ -103,6 +138,12 @@ def enrich_article(article: Article, extract_cfg: dict) -> Article:
 
     if text and len(text.strip()) >= min_chars and not is_consent_shell(text):
         article.content = truncate(text.strip(), max_chars)
+        article.extraction_failed = False
+        return article
+
+    fallback = fetch_with_bpc(article.link, extract_cfg)
+    if fallback:
+        article.content = truncate(fallback, max_chars)
         article.extraction_failed = False
         return article
 

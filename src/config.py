@@ -63,6 +63,12 @@ DEFAULTS: dict[str, Any] = {
         "favor_recall": True,
         "max_content_chars": 8000,
         "min_content_chars": 80,
+        # Optional fallback through bpc-fetch for blocked/paywalled pages.
+        "bpc_fetch": {
+            "enabled": True,
+            "use_browser": False,
+            "timeout": 30,
+        },
     },
     "llm": {
         "model": "gpt-4o-mini",
@@ -159,6 +165,18 @@ def _validate(cfg: dict) -> None:
     cfg["max_candidates_per_category"] = max(1, int(cfg.get("max_candidates_per_category", 18)))
     cfg["max_candidates_per_source"] = max(1, int(cfg.get("max_candidates_per_source", 2)))
     cfg["seen_retention_days"] = max(1, int(cfg.get("seen_retention_days", 30)))
+    extract = cfg.setdefault("extract", {})
+    bpc = extract.get("bpc_fetch")
+    if not isinstance(bpc, dict):
+        bpc = {"enabled": bool(bpc)} if bpc is not None else {}
+    bpc = {**DEFAULTS["extract"]["bpc_fetch"], **bpc}
+    bpc["enabled"] = bool(bpc.get("enabled", True))
+    bpc["use_browser"] = bool(bpc.get("use_browser", False))
+    try:
+        bpc["timeout"] = max(3.0, min(120.0, float(bpc.get("timeout", 30))))
+    except (TypeError, ValueError):
+        bpc["timeout"] = 30.0
+    extract["bpc_fetch"] = bpc
     llm = cfg.setdefault("llm", {})
     try:
         llm["min_score"] = max(0.0, min(10.0, float(llm.get("min_score", 3.0))))

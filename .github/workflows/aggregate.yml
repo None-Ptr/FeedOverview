@@ -38,6 +38,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Install Chromium for bpc-fetch browser fallback
+        run: |
+          enabled=$(python -c "import yaml; c = yaml.safe_load(open('config.yaml', encoding='utf-8')) or {}; print('1' if ((c.get('extract') or {}).get('bpc_fetch') or {}).get('use_browser') else '0')")
+          if [ "$enabled" = "1" ]; then
+            python -m playwright install --with-deps chromium
+          else
+            echo "extract.bpc_fetch.use_browser is off; skipping Chromium install"
+          fi
+
       - name: Run aggregator
         env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
