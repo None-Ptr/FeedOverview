@@ -1,9 +1,27 @@
 {
   "version": 1,
-  "updated_at": "2027-01-01T23:37:18+00:00",
-  "total_days": 8,
-  "total_articles": 1805,
+  "updated_at": "2027-01-02T05:45:13+00:00",
+  "total_days": 9,
+  "total_articles": 1858,
   "days": [
+    {
+      "date": "2027-01-02",
+      "file": "2027-01-02.json",
+      "count": 53,
+      "updated_at": "2027-01-02T05:45:13+00:00",
+      "categories": {
+        "Art": 4,
+        "Business": 8,
+        "Ideas": 8,
+        "Learner": 1,
+        "News": 8,
+        "Policy": 3,
+        "Science": 2,
+        "Sports": 8,
+        "Tech": 8,
+        "Travel": 3
+      }
+    },
     {
       "date": "2027-01-01",
       "file": "2027-01-01.json",
